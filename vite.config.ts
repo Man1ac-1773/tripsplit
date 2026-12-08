@@ -55,5 +55,9 @@ declare global {
 
 export default defineConfig({
   plugins: [react(), devApi()],
-  test: { environment: 'node', include: ['tests/**/*.test.ts'] },
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+    coverage: { include: ['server/**', 'shared/**'], exclude: ['server/pglite.ts'], reporter: ['text-summary', 'text'] },
+  },
 });

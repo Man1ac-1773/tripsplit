@@ -70,3 +70,12 @@ describe('nearby place ranking', () => {
     expect(places[0].distanceM).toBeGreaterThan(4000);
   });
 });
+
+describe('local food', () => {
+  it('knows Indian states, falls back to the country, and returns null when unknown', async () => {
+    const { localFood } = await import('../server/food.js');
+    expect(localFood('IN-RJ', 'in')?.dishes).toContain('Dal baati churma');
+    expect(localFood('FR-IDF', 'fr')?.region).toBeTruthy();
+    expect(localFood(null, 'zz')).toBeNull();
+  });
+});

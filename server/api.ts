@@ -3,7 +3,8 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import type { Coords } from '../shared/geo.js';
-import { geocode, nearbyPlaces } from './geo.js';
+import { geocode, nearbyPlaces, regionOf } from './geo.js';
+import { localFood } from './food.js';
 import { customAlphabet, nanoid } from 'nanoid';
 import {
   formatAmount,
@@ -627,11 +628,13 @@ async function stopNearby(db: Db, actor: Actor, stopId: string): Promise<ApiResp
   const rows = await db.query('SELECT name, lat, lng FROM stops WHERE id = $1 AND trip_id = $2', [stopId, actor.tripId]);
   if (!rows.length) throw new HttpError(404, 'Stop not found');
   const { name, lat, lng } = rows[0];
-  if (lat == null || lng == null) return { status: 200, body: { places: [], located: false } };
+  if (lat == null || lng == null) return { status: 200, body: { places: [], food: null, located: false } };
   rateLimit(`nearby:${actor.tripId}`, 60);
-  const places = await nearbyPlaces({ lat: Number(lat), lng: Number(lng) }, String(name));
-  if (places === null) throw new HttpError(503, 'Suggestions are unavailable right now. Please try again in a moment.');
-  return { status: 200, body: { places, located: true } };
+  const at = { lat: Number(lat), lng: Number(lng) };
+  const [places, region] = await Promise.all([nearbyPlaces(at, String(name)), regionOf(at)]);
+  const food = region && localFood(region.subdivision, region.country);
+  if (places === null && !food) throw new HttpError(503, 'Suggestions are unavailable right now. Please try again in a moment.');
+  return { status: 200, body: { places, food: food ?? null, located: true } };
 }
 
 async function deleteStop(db: Db, actor: Actor, stopId: string): Promise<ApiResponse> {

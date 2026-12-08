@@ -81,7 +81,7 @@ export default function Route() {
                       >
                         ↓
                       </button>
-                      <button type="button" className="btn small ghost" onClick={() => setExploring(s)} aria-label={`Places to visit near ${s.name}`}>
+                      <button type="button" className="btn small ghost" onClick={() => setExploring(s)} aria-label={`Nearby places around ${s.name}`}>
                         Nearby
                       </button>
                       <button type="button" className="btn small ghost" onClick={() => setEditing({ stop: s, position: s.position })} aria-label={`Edit ${s.name}`}>

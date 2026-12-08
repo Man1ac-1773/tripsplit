@@ -79,6 +79,25 @@ export function pickCandidate(candidates: Candidate[], near?: Coords | null): Co
   return best && { lat: best.lat, lng: best.lng };
 }
 
+export interface Region {
+  subdivision: string | null; // ISO 3166-2, e.g. "IN-RJ"
+  country: string | null; // ISO 3166-1 alpha-2, e.g. "IN"
+}
+export type RegionFinder = (at: Coords) => Promise<Region | null>;
+
+const reverseRegion: RegionFinder = cached(
+  500,
+  (at: Coords) =>
+    politely(async () => {
+      const data = (await getJson(
+        `https://nominatim.openstreetmap.org/reverse?lat=${at.lat}&lon=${at.lng}&format=jsonv2&zoom=5&accept-language=en`,
+      )) as { address?: Record<string, string> };
+      const a = data.address ?? {};
+      return { subdivision: a['ISO3166-2-lvl4'] ?? null, country: a.country_code?.toUpperCase() ?? null };
+    }),
+  (c: Coords) => `${c.lat.toFixed(2)},${c.lng.toFixed(2)}`,
+);
+
 const nominatim: Geocoder = async (name, near) => pickCandidate(await searchPlaces(name), near);
 
 // Wikipedia geosearch returns everything with coordinates, including electoral
@@ -132,15 +151,25 @@ const wikipedia: PlaceFinder = async (at, stopName) => rankPlaces(await geosearc
 const offline = typeof process !== 'undefined' && !!process.env.VITEST;
 let geocoder: Geocoder = offline ? async () => null : nominatim;
 let placeFinder: PlaceFinder = offline ? async () => [] : wikipedia;
+let regionFinder: RegionFinder = offline ? async () => null : reverseRegion;
 
-export function setGeoProviders(p: { geocoder?: Geocoder; placeFinder?: PlaceFinder }): void {
+export function setGeoProviders(p: { geocoder?: Geocoder; placeFinder?: PlaceFinder; regionFinder?: RegionFinder }): void {
   if (p.geocoder) geocoder = p.geocoder;
+  if (p.regionFinder) regionFinder = p.regionFinder;
   if (p.placeFinder) placeFinder = p.placeFinder;
 }
 
 export async function geocode(name: string, near?: Coords | null): Promise<Coords | null> {
   try {
     return await geocoder(name, near);
+  } catch {
+    return null;
+  }
+}
+
+export async function regionOf(at: Coords): Promise<Region | null> {
+  try {
+    return await regionFinder(at);
   } catch {
     return null;
   }

@@ -24,7 +24,7 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 | Route | Ordered multi-stop itinerary with arrive and depart times and notes. Travel mode per leg (car, bus, train, flight, bike, walk). Insert a stop anywhere and reorder it. Concurrent edits are caught by optimistic versioning. |
 | Expenses | Six categories. **Equal** or **exact** splits. Pick the payer and participants. Mark costs as *fixed* (pre-booked). Filter by category and person. Grouped by day. Anyone can add an expense, and the creator, the payer or an admin can edit it. |
 | Late joiners / early leavers | Each member has a `joinedAt` and an optional `leftAt`. See the rule below. |
-| Live balances | Paid, consumed, settled and net per person. Updates within about 4 s on every device through cheap version polling. |
+| Live balances | Paid, consumed, settled and net per person. Updates on every device in about a second through real-time long polling. |
 | Settlement | The minimum number of transfers. Mark a transfer as paid and it's recorded as a payment, so balances move to zero. |
 | End-of-trip analysis | Total, per-person average, fixed vs variable, busiest day, budget variance, spend by category, day-wise trend, paid vs consumed per person, final settlement, a table view of every chart, and a CSV export. |
 | States | Loading, empty, error and offline/stale states on every screen. Errors from the API are human-readable. |
@@ -32,7 +32,7 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 ## Extra features (beyond section 4)
 
 - **One-click demo trip.** The PS's Rajasthan scenario comes pre-filled, with Neha joining on Day 4, so evaluators can see everything without any setup.
-- **Near-real-time sync.** Version polling every ~4 s with a ~50-byte "unchanged" reply. It pauses when the tab is hidden and catches up on reconnect.
+- **Real-time sync (the PS bonus).** The PS minimum is refresh-based sync. Here each open trip holds a long-poll request, and the server replies as soon as the trip's version changes, so edits show up on other devices in about a second. There's no WebSocket server to run, it works within Vercel's serverless functions, and hidden tabs stop polling.
 - **Record payments.** "Mark paid" on a settlement step records the transfer, and balances update for everyone.
 - **Trip budget.** A progress bar on the overview, and over/under budget in the summary.
 - **Activity feed.** Who added, edited or removed what, and when.
@@ -45,6 +45,7 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 - **Length of stay** shown for each stop, worked out from its arrive and depart times.
 - **Route map** (the PS's scenario step 8). A schematic SVG map of the stops with a line style for each travel mode and labels that don't collide. It's drawn in the browser with no map tiles and no third-party requests, so the strict CSP stays intact.
 - **Travel estimates for each leg.** Distance and time from the coordinates, using a detour factor, typical speed and boarding overhead for each mode (for example, a flight adds 2 h of airport time). There's also a trip total.
+- **Local food for each stop.** The Nearby dialog has an "Eat" section listing the signature dishes of the region the stop is in, for example dal baati churma and laal maas in Rajasthan, or fish curry rice in Goa. The region is found with a reverse geocode, and dishes come from a curated table covering every Indian state and UT plus popular countries. A link searches nearby restaurants on OpenStreetMap. This completes the PS's step 8: travel times, places to visit and local food.
 - **Places to visit near each stop.** Sights within 10 km from Wikipedia geosearch. Landmarks like forts, palaces, temples and lakes are ranked first. Administrative pages such as constituencies, railway halts and wards are filtered out.
 - **Smart place lookup.** Stops are geocoded on the server with OpenStreetMap Nominatim (rate-limited to one request per second, results cached). Ambiguous names are resolved toward the rest of the trip, so "Goa" after Mumbai lands in India, not Genoa. Lookups fail soft: a stop that can't be found still works, it just isn't drawn on the map.
 
@@ -78,7 +79,7 @@ tests/    Vitest: unit tests for the money logic and end-to-end API tests agains
 ```
 
 - **Database:** Postgres. Production uses Neon over HTTP (`@neondatabase/serverless`). Dev and tests use PGlite, a real Postgres engine in WASM, so `npm run dev` needs no setup and tests run against the same SQL. The schema migrates itself on first request.
-- **Sync:** every write bumps `trips.version`. Clients poll `GET /api/trips/:id?v=<version>`, and the server answers `{unchanged:true}` (a few bytes) unless something changed. Polling pauses while the tab is hidden and resumes when it's back online.
+- **Sync:** every write bumps `trips.version`. Clients long-poll `GET /api/trips/:id?v=<version>&wait=1`. The server checks that one indexed row every 750 ms for up to 20 s, then returns the full snapshot as soon as the version moves, or `{unchanged:true}` (a few bytes) on timeout. The client re-arms immediately, aborts while the tab is hidden, and backs off when offline. After your own edits it refetches straight away.
 - **Atomic writes:** each change and its activity-log entry go in one statement or transaction.
 
 ## Security
@@ -96,22 +97,27 @@ tests/    Vitest: unit tests for the money logic and end-to-end API tests agains
 - Semantic landmarks and a skip link. ARIA tabs with arrow, Home and End keys. Native `<dialog>` for modals, which handles the focus trap and Esc.
 - Every input has a label. Errors are announced with `role="alert"` and the stale state with `role="status"`.
 - Charts never rely on colour alone. Each has a visible value label and a **"Show as tables"** toggle, and the day bars are keyboard-focusable with accessible names.
-- Light and dark themes follow the OS. Visible focus rings. `prefers-reduced-motion` and `forced-colors` are respected. Layout is responsive down to 320 px.
+- High-contrast dark theme (text above 14:1, accent 16:1 on the background). Visible focus rings. `prefers-reduced-motion` and `forced-colors` are respected. Layout is responsive down to 320 px.
 
 ## Efficiency
 
 - About 83 KB gzipped of JS in total. Only four runtime dependencies: React, React DOM, the Neon driver (server only) and nanoid.
-- Polls carry a version number, so an idle trip costs a few bytes every 4 s. Rendering is memoised, and settlement is a bit-mask DP over typed arrays.
+- Long polls carry a version number: an idle trip costs one indexed lookup per 750 ms server-side and a few bytes per 20 s on the wire. Rendering is memoised, and settlement is a bit-mask DP over typed arrays.
 - Hashed assets are served with `immutable` caching. The API is a single function with lazy database initialisation.
 
 ## Testing
 
 ```bash
-npm test        # 40 tests: money unit tests + full API flows on real Postgres (PGlite)
+npm test        # 49 tests: money, geo and CSV units + full API flows on real Postgres (PGlite)
+npm run coverage  # ~83% statements, ~87% lines over server/ and shared/ (money.ts 99%)
 npm run lint    # oxlint
 npm run build   # tsc (strict) + vite build
-npm run e2e     # headless-browser walkthrough (needs `npm run dev` and `npx playwright install chromium`)
+npm run e2e     # headless-browser walkthrough + axe-core WCAG 2.1 AA audit (needs `npm run dev` and `npx playwright install chromium`)
 ```
+
+**CI** (`.github/workflows/ci.yml`) runs lint, a strict typecheck and build, tests with coverage, the browser walkthrough with the accessibility audit, and `npm audit` on every push.
+
+**Accessibility audit.** axe-core checks the home page, all five trip tabs, the add-expense dialog and the nearby dialog against WCAG 2.1 A/AA, with zero violations.
 
 Every flow was also driven end to end in a headless browser: the demo trip and all five tabs, the table-view toggle, the mobile layout with no horizontal overflow, creating a trip, joining from a second device, the second device seeing the change by polling, adding an expense, settling from the other device, invalid amounts, a bad invite code and an unknown trip link. That walkthrough caught one real bug, now covered by a regression test: a trip creator wasn't counted as active for an expense logged that same minute.
 

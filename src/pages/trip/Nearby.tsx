@@ -11,9 +11,18 @@ interface Place {
   distanceM: number;
   url: string;
 }
-type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'done'; places: Place[]; located: boolean };
+interface Food {
+  region: string;
+  dishes: string[];
+}
+interface Reply {
+  places: Place[] | null; // null when the sights lookup failed
+  food: Food | null;
+  located: boolean;
+}
+type State = { status: 'loading' } | { status: 'error'; message: string } | ({ status: 'done' } & Reply);
 
-/** Notable places around a stop (Wikipedia geosearch, fetched through our API). */
+/** Sights and local food around a stop (Wikipedia geosearch + a curated dish table, via our API). */
 export default function Nearby({ stop }: { stop: Stop }) {
   const { get } = useTripCtx();
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -22,7 +31,7 @@ export default function Nearby({ stop }: { stop: Stop }) {
 
   useEffect(() => {
     let live = true;
-    getRef.current<{ places: Place[]; located: boolean }>(`/stops/${stop.id}/nearby`).then(
+    getRef.current<Reply>(`/stops/${stop.id}/nearby`).then(
       (r) => live && setState({ status: 'done', ...r }),
       (e) => live && setState({ status: 'error', message: e instanceof ApiError ? e.message : 'Could not load suggestions' }),
     );
@@ -39,23 +48,59 @@ export default function Nearby({ stop }: { stop: Stop }) {
         <p>Try renaming it to a city or town, like "Jaipur".</p>
       </Empty>
     );
-  if (state.places.length === 0) return <Empty title="Nothing notable listed within 10 km" />;
+  const { places, food } = state;
+  const search = encodeURIComponent(`restaurants near ${stop.name}`);
   return (
-    <>
-      <p className="muted small">Sights within 10 km, from Wikipedia. Landmarks first, then nearest.</p>
-      <ul className="list nearby">
-        {state.places.map((p) => (
-          <li key={p.url} className="row">
-            <span>
-              <a href={p.url} target="_blank" rel="noopener noreferrer">
-                {p.title}
-              </a>
-              {p.description && <span className="muted small block">{p.description}</span>}
-            </span>
-            <span className="mono muted">{formatKm(p.distanceM / 1000)}</span>
-          </li>
-        ))}
-      </ul>
-    </>
+    <div className="nearby">
+      <section aria-labelledby="nb-see">
+        <h3 id="nb-see" className="label">
+          See
+        </h3>
+        {places === null ? (
+          <p className="muted small">Sights are unavailable right now. Try again in a moment.</p>
+        ) : places.length === 0 ? (
+          <p className="muted small">Nothing notable listed within 10 km.</p>
+        ) : (
+          <>
+            <p className="muted small">Within 10 km, from Wikipedia. Landmarks first, then nearest.</p>
+            <ul className="list">
+              {places.map((p) => (
+                <li key={p.url} className="row">
+                  <span>
+                    <a href={p.url} target="_blank" rel="noopener noreferrer">
+                      {p.title}
+                    </a>
+                    {p.description && <span className="muted small block">{p.description}</span>}
+                  </span>
+                  <span className="mono muted">{formatKm(p.distanceM / 1000)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <section aria-labelledby="nb-eat">
+        <h3 id="nb-eat" className="label">
+          Eat
+        </h3>
+        {food ? (
+          <>
+            <p className="muted small">What {food.region} is known for:</p>
+            <ul className="chips">
+              {food.dishes.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="muted small">No local dishes on file for this area yet.</p>
+        )}
+        <p className="small">
+          <a href={`https://www.openstreetmap.org/search?query=${search}`} target="_blank" rel="noopener noreferrer">
+            Find restaurants near {stop.name} on OpenStreetMap
+          </a>
+        </p>
+      </section>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 // Headless-browser walkthrough of every user flow. Usage: npm run dev, then `npm run e2e [baseUrl] [screenshotDir]`.
+import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 const BASE = process.argv[2] ?? process.env.BASE_URL ?? 'http://localhost:5173';
 const SHOTS = process.argv[3];
@@ -9,16 +10,25 @@ const mk = async (opts = {}) => {
   const page = await ctx.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`[console] ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
-  page.on('response', (r) => r.status() >= 500 && errors.push(`[5xx] ${r.url()}`));
+  // /nearby may 503 when the public place APIs are down; the UI handles that.
+  page.on('response', (r) => r.status() >= 500 && !r.url().includes('/nearby') && errors.push(`[5xx] ${r.url()}`));
   return page;
 };
 const shot = async (page, name, full = true) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: full });
 const step = async (name, fn) => { try { await fn(); console.log('PASS', name); } catch (e) { console.log('FAIL', name, e.message.split('\n')[0]); errors.push(name); } };
 
+/** WCAG 2.1 AA audit with axe-core; fails the step on any violation. */
+const audit = async (page, where) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  if (violations.length)
+    throw new Error(`${where}: ` + violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target.join(' ')}`).join('; '));
+};
+
 // 1. Demo trip: every tab renders
 const a = await mk();
 await a.goto(BASE);
 await shot(a, '01-home', false);
+await step('a11y home', () => audit(a, 'home'));
 await step('demo opens', async () => {
   await a.getByRole('button', { name: 'Try a demo trip' }).click();
   await a.getByRole('tab', { name: 'Overview' }).waitFor();
@@ -31,7 +41,24 @@ for (const tab of ['Overview', 'Expenses', 'Route', 'People', 'Summary']) {
     if (txt.length < 30) throw new Error('panel nearly empty');
     await shot(a, `0${['Overview','Expenses','Route','People','Summary'].indexOf(tab)+2}-${tab.toLowerCase()}`);
   });
+  await step(`a11y ${tab}`, () => audit(a, tab));
 }
+await step('a11y add-expense dialog', async () => {
+  await a.getByRole('tab', { name: 'Expenses' }).click();
+  await a.getByRole('button', { name: 'Add expense' }).first().click();
+  await a.locator('dialog[open]').waitFor();
+  await audit(a, 'expense dialog');
+  await a.keyboard.press('Escape');
+  await a.getByRole('tab', { name: 'Summary' }).click();
+});
+await step('a11y nearby dialog', async () => {
+  await a.getByRole('tab', { name: 'Route' }).click();
+  await a.getByRole('button', { name: 'Nearby places around Jaipur' }).click();
+  await a.locator('dialog[open] .chips, dialog[open] .empty, dialog[open] .error').first().waitFor({ timeout: 15000 });
+  await audit(a, 'nearby dialog');
+  await a.keyboard.press('Escape');
+  await a.getByRole('tab', { name: 'Summary' }).click();
+});
 await step('summary table toggle', async () => {
   await a.getByRole('button', { name: 'Show as tables' }).click();
   await a.getByRole('columnheader', { name: 'Category' }).waitFor();

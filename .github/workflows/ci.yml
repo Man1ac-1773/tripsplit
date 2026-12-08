@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck and build
+        run: npm run build
+      - name: Unit and API tests with coverage
+        run: npm run coverage
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end walkthrough and accessibility audit
+        run: |
+          npx vite --port 5173 --strictPort > vite.log 2>&1 &
+          npx --yes wait-on@8 -t 60000 http://localhost:5173
+          npm run e2e -- http://localhost:5173
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high

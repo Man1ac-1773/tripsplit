@@ -1380,3 +1380,30 @@ dialog::backdrop {
     fill: CanvasText;
   }
 }
+
+/* Nearby: see / eat */
+.nearby {
+  display: grid;
+  gap: 1.5rem;
+}
+.nearby section {
+  display: grid;
+  gap: 0.5rem;
+}
+.nearby .label {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.chips li {
+  border: 1px solid var(--border-strong);
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+}
