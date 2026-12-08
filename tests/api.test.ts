@@ -325,3 +325,40 @@ describe('long polling', () => {
     }
   });
 });
+
+describe('audit fixes', () => {
+  it('records a chosen join date, so a Day 4 joiner is not charged for Day 2', async () => {
+    const created = (await call('POST', '/trips', { ...tripBody, startDate: '2099-03-01', endDate: '2099-03-06', adminName: 'Aman' })).body as { tripId: string; token: string; memberId: string };
+    const code = (await snapshot(created.tripId, created.token)).trip.joinCode;
+    const neha = (await call('POST', '/join', { code, name: 'Neha', joinedAt: '2099-03-04T04:30:00.000Z' })).body as { memberId: string; token: string };
+    const snap = await snapshot(created.tripId, created.token);
+    expect(snap.members.find((m) => m.id === neha.memberId)!.joinedAt).toBe('2099-03-04T04:30:00.000Z');
+    const day2 = await call('POST', `/trips/${created.tripId}/expenses`, {
+      title: 'Dinner', amount: 240000, category: 'food', spentAt: '2099-03-02T14:00:00.000Z', paidBy: neha.memberId, splitType: 'equal', participants: [created.memberId, neha.memberId],
+    }, neha.token);
+    expect(day2.status).toBe(403);
+    expect(JSON.stringify(day2.body)).toContain('Neha');
+    expect((await call('POST', '/join', { code, name: 'Zed', joinedAt: 'soon' })).status).toBe(400);
+  });
+
+  it('does not touch another trip when removing a foreign member id', async () => {
+    const a = (await call('POST', '/trips', { ...tripBody, adminName: 'A1' })).body as { tripId: string; token: string };
+    const b = (await call('POST', '/trips', { ...tripBody, adminName: 'B1' })).body as { tripId: string; token: string; memberId: string };
+    const before = await snapshot(a.tripId, a.token);
+    expect((await call('DELETE', `/trips/${a.tripId}/members/${b.memberId}`, undefined, a.token)).status).toBe(404);
+    expect((await call('POST', `/trips/${a.tripId}/members/${b.memberId}/link`, {}, a.token)).status).toBe(404);
+    const after = await snapshot(a.tripId, a.token);
+    expect(after.trip.version).toBe(before.trip.version);
+    expect(after.activity.map((x) => x.text).join(' ')).not.toContain('B1');
+    expect((await snapshot(b.tripId, b.token)).members).toHaveLength(1);
+  });
+
+  it('locks member edits on a closed trip but still accepts settlement payments', async () => {
+    const t = (await call('POST', '/trips', { ...tripBody, adminName: 'Cy' })).body as { tripId: string; token: string; memberId: string };
+    const code = (await snapshot(t.tripId, t.token)).trip.joinCode;
+    const d = (await call('POST', '/join', { code, name: 'Dee' })).body as { memberId: string };
+    await ok('PATCH', `/trips/${t.tripId}`, { status: 'closed' }, t.token);
+    expect((await call('PATCH', `/trips/${t.tripId}/members/${d.memberId}`, { name: 'Dee 2' }, t.token)).status).toBe(409);
+    expect((await call('POST', `/trips/${t.tripId}/payments`, { fromId: d.memberId, toId: t.memberId, amount: 500 }, t.token)).status).toBe(201);
+  });
+});

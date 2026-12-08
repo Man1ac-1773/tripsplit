@@ -229,8 +229,10 @@ async function loadMembers(db: Db, tripId: string): Promise<Member[]> {
   return rows.map(toMember);
 }
 
-async function memberName(db: Db, memberId: string): Promise<string> {
-  const rows = await db.query('SELECT name FROM members WHERE id = $1', [memberId]);
+async function memberName(db: Db, memberId: string, tripId?: string): Promise<string> {
+  const rows = tripId
+    ? await db.query('SELECT name FROM members WHERE id = $1 AND trip_id = $2', [memberId, tripId])
+    : await db.query('SELECT name FROM members WHERE id = $1', [memberId]);
   return String(rows[0]?.name ?? 'Someone');
 }
 
@@ -325,6 +327,7 @@ async function joinTrip(db: Db, req: ApiRequest): Promise<ApiResponse> {
   const b = v.object(req.body);
   const code = v.text(b.code, 'Join code', { max: 20 }).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const name = v.text(b.name, 'Your name', { max: 40 });
+  const joinedAt = v.maybe(b, 'joinedAt', (x) => (x === null || x === '' ? null : v.timestamp(x, 'Joining from'))) ?? null;
   const trips = await db.query('SELECT id, status FROM trips WHERE join_code = $1', [code]);
   const trip = trips[0];
   if (!trip) throw new HttpError(404, 'No trip found for that code. Check it with your trip admin.');
@@ -337,8 +340,8 @@ async function joinTrip(db: Db, req: ApiRequest): Promise<ApiResponse> {
   const token = newToken();
   await db.tx([
     {
-      text: `INSERT INTO members (id, trip_id, name, role, token_hash, joined_at) VALUES ($1, $2, $3, 'member', $4, ${JOINED_NOW})`,
-      params: [memberId, tripId, name, hashToken(token)],
+      text: `INSERT INTO members (id, trip_id, name, role, token_hash, joined_at) VALUES ($1, $2, $3, 'member', $4, COALESCE($5::timestamptz, ${JOINED_NOW}))`,
+      params: [memberId, tripId, name, hashToken(token), joinedAt],
     },
     bump(tripId),
     log(tripId, memberId, `${name} joined the trip`),
@@ -470,6 +473,7 @@ async function addMember(db: Db, req: ApiRequest, actor: Actor): Promise<ApiResp
 }
 
 async function updateMember(db: Db, req: ApiRequest, actor: Actor, memberId: string): Promise<ApiResponse> {
+  requireOpen(actor);
   const b = v.object(req.body);
   const isSelf = memberId === actor.memberId;
   const isAdmin = actor.role === 'admin';
@@ -516,13 +520,15 @@ async function updateMember(db: Db, req: ApiRequest, actor: Actor, memberId: str
 async function removeMember(db: Db, actor: Actor, memberId: string): Promise<ApiResponse> {
   requireAdmin(actor);
   if (memberId === actor.memberId) throw new HttpError(409, 'You cannot remove yourself');
+  const target = await db.query('SELECT name FROM members WHERE id = $1 AND trip_id = $2', [memberId, actor.tripId]);
+  if (!target[0]) throw new HttpError(404, 'Member not found');
   const used = await db.query(
     `SELECT 1 FROM expenses WHERE trip_id = $1 AND (paid_by = $2 OR shares @> jsonb_build_array(jsonb_build_object('m', $2::text)))
      UNION ALL SELECT 1 FROM payments WHERE trip_id = $1 AND (from_id = $2 OR to_id = $2) LIMIT 1`,
     [actor.tripId, memberId],
   );
   if (used.length) throw new HttpError(409, 'This person is part of expenses. Mark them as left instead of removing them.');
-  const name = await memberName(db, memberId);
+  const name = String(target[0].name);
   const [rows] = await db.tx([
     { text: 'DELETE FROM members WHERE id = $1 AND trip_id = $2 RETURNING id', params: [memberId, actor.tripId] },
     bump(actor.tripId),
@@ -535,6 +541,8 @@ async function removeMember(db: Db, actor: Actor, memberId: string): Promise<Api
 /** Issue a fresh personal login link for a member (replaces any previous one). */
 async function issueLink(db: Db, actor: Actor, memberId: string): Promise<ApiResponse> {
   if (memberId !== actor.memberId) requireAdmin(actor);
+  const target = await db.query('SELECT 1 FROM members WHERE id = $1 AND trip_id = $2', [memberId, actor.tripId]);
+  if (!target[0]) throw new HttpError(404, 'Member not found');
   const token = newToken();
   const [rows] = await db.tx([
     { text: 'UPDATE members SET token_hash = $3 WHERE id = $1 AND trip_id = $2 RETURNING id', params: [memberId, actor.tripId, hashToken(token)] },
@@ -563,6 +571,7 @@ function checkStopTimes(arrive: string | null | undefined, depart: string | null
 
 async function addStop(db: Db, req: ApiRequest, actor: Actor): Promise<ApiResponse> {
   requireOpen(actor);
+  rateLimit(`stop:${req.ip}`, 60);
   const f = stopFields(v.object(req.body));
   if (f.name === undefined || f.position === undefined) throw v.badRequest('Stop name and position are required');
   checkStopTimes(f.arrive_at, f.depart_at);
@@ -584,6 +593,7 @@ async function addStop(db: Db, req: ApiRequest, actor: Actor): Promise<ApiRespon
 
 async function updateStop(db: Db, req: ApiRequest, actor: Actor, stopId: string): Promise<ApiResponse> {
   requireOpen(actor);
+  rateLimit(`stop:${req.ip}`, 60);
   const b = v.object(req.body);
   const version = v.integer(b.version, 'Version', 1, 1e9);
   const f = stopFields(b);

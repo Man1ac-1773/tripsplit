@@ -41,7 +41,7 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 - **Copy for group chat.** One tap copies the settlement as plain text, ready to paste into WhatsApp.
 - **CSV export** of every expense with each person's share. Safe against formula injection.
 - **Personal device links.** No accounts. An admin can reissue a lost link, which revokes the old one, and rotate a leaked invite code.
-- **Close and reopen a trip.** A closed trip is read-only.
+- **Close and reopen a trip.** A closed trip locks expenses, the route and members, so the totals are final. Settlement payments can still be marked as paid, because that is how a closed trip gets settled.
 - **Search and filters** on expenses by text, category and person.
 - **Table view for every chart,** plus dark mode, keyboard navigation and screen-reader labels.
 - **Offline-aware.** When the connection drops it shows the last saved data with a banner.
@@ -55,6 +55,11 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 ## The late-joiner rule
 
 A member is **active** for an expense when `joinedAt ≤ spentAt < leftAt` (`shared/money.ts → isActiveAt`).
+
+How `joinedAt` is set:
+
+- Joining with the invite code records the time you join. People who join before the trip starts count from the start of the trip, so pre-booked costs include them.
+- The join form has an optional **Joining from** field, and admins can set a join date when adding someone or edit it later. This covers someone who joins on Day 4 but only gets round to opening the link afterwards, or a trip that is being logged after the fact.
 
 - When you add an expense, the participant list defaults to the members who were active at that expense's time. If Neha joins on Day 4 at 10:00, she isn't preselected for the Day 1 hotel, and she is for Day 4 lunch.
 - The server enforces this. A non-admin can't charge someone for an expense dated before they joined or after they left. The API returns `403` and names the people affected.
@@ -89,7 +94,7 @@ tests/    Vitest: unit tests for the money logic and end-to-end API tests agains
 
 - **Capability tokens:** each member gets 32 random bytes (base64url). Only the **SHA-256 hash** is stored. The token travels as `Authorization: Bearer` and is kept in `localStorage`. Personal links carry it in the URL **fragment** (`#key=`), which never reaches servers, logs or `Referer`.
 - Every query is scoped to the caller's trip. Admin-only actions are checked on the server. The last admin can't be removed or demoted.
-- **All SQL is parameterised.** Input is validated server-side (`server/validate.ts`): types, lengths, enum values, date ranges, amount caps and stripped control characters. Database `CHECK` constraints back this up.
+- **All SQL is parameterised.** Input is validated server-side (`server/validate.ts`): types, lengths, enum values, date ranges, amount caps and stripped control characters. Database `CHECK` constraints back up the money and date rules (positive amounts, end date not before start, departure not before arrival).
 - `415` for non-JSON bodies. Per-IP rate limits on create, join and demo. Size limits on members, stops, expenses and payments.
 - **Headers** (`vercel.json`): strict CSP (`default-src 'self'`, no inline scripts), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` and a locked-down `Permissions-Policy`. API responses are `no-store`.
 - CSV export neutralises spreadsheet formula injection.
@@ -104,14 +109,14 @@ tests/    Vitest: unit tests for the money logic and end-to-end API tests agains
 
 ## Efficiency
 
-- About 83 KB gzipped of JS in total. Only four runtime dependencies: React, React DOM, the Neon driver (server only) and nanoid.
+- About 83 KB gzipped of JS in total. Six runtime dependencies: React, React DOM, the Neon driver (server only), nanoid and two self-hosted font packages.
 - Long polls carry a version number: an idle trip costs one indexed lookup per 750 ms server-side and a few bytes per 20 s on the wire. Rendering is memoised, and settlement is a bit-mask DP over typed arrays.
 - Hashed assets are served with `immutable` caching. The API is a single function with lazy database initialisation.
 
 ## Testing
 
 ```bash
-npm test        # 49 tests: money, geo and CSV units + full API flows on real Postgres (PGlite)
+npm test        # 52 tests: money, geo and CSV units + full API flows on real Postgres (PGlite)
 npm run coverage  # ~83% statements, ~87% lines over server/ and shared/ (money.ts 99%)
 npm run lint    # oxlint
 npm run build   # tsc (strict) + vite build
@@ -137,7 +142,7 @@ The tests cover parsing and formatting, the rounding remainder, exact-split vali
 | Removing a member with expenses | Blocked. Mark them as left instead |
 | Two people edit the same stop or expense | The second save gets `409` and the client refreshes |
 | Stop departs before it arrives, or trip ends before it starts | Rejected by validation and DB constraints |
-| Closed trip | Read-only until an admin reopens it |
+| Closed trip | Expenses, route and members are locked until an admin reopens it; settlement payments can still be recorded |
 | Lost device | An admin reissues the member's link, which invalidates the old one |
 | Leaked invite code | An admin rotates it |
 | Offline or server down | "Offline — showing last saved data" banner, and a retry on reconnect |

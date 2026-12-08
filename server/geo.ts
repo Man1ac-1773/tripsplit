@@ -40,6 +40,8 @@ function cached<K, V>(limit: number, fn: (k: K) => Promise<V>, key: (k: K) => st
 let nextSlot = 0;
 async function politely<T>(fn: () => Promise<T>): Promise<T> {
   const wait = Math.max(0, nextSlot - Date.now());
+  // Under a burst, skip the lookup rather than hold the request: callers fail soft.
+  if (wait > 4000) throw new Error('Lookup queue is full');
   nextSlot = Math.max(nextSlot, Date.now()) + 1100;
   if (wait) await new Promise((r) => setTimeout(r, wait));
   return fn();

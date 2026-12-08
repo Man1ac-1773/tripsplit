@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { CURRENCIES } from '../../shared/types';
 import { parseAmount, currencyDigits } from '../../shared/money';
 import { ErrorNote, Field } from '../components/ui';
-import { api, forgetSession, loadSessions, navigate, saveSession } from '../lib';
+import { api, forgetSession, fromLocalInput, loadSessions, navigate, saveSession } from '../lib';
 
 interface Created {
   tripId: string;
@@ -56,7 +56,7 @@ export default function Home({ joinCode }: { joinCode?: string }) {
   function onJoin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    void run('join', () => api<Created>('POST', '/join', { code: f.get('code'), name: f.get('name') }));
+    void run('join', () => api<Created>('POST', '/join', { code: f.get('code'), name: f.get('name'), joinedAt: fromLocalInput(String(f.get('joinedAt') ?? '')) }));
   }
 
   return (
@@ -115,6 +115,9 @@ export default function Home({ joinCode }: { joinCode?: string }) {
             </Field>
             <Field label="Your name" id="j-name">
               <input id="j-name" name="name" required maxLength={40} autoComplete="given-name" autoFocus={!!joinCode} />
+            </Field>
+            <Field label="Joining from (optional)" id="j-when" hint="Leave empty if you are joining now. Set it if you join the trip later, so you are not charged for what happened before.">
+              <input id="j-when" name="joinedAt" type="datetime-local" aria-describedby="j-when-hint" />
             </Field>
             <button className="btn primary" disabled={busy !== null}>
               {busy === 'join' ? 'Joining…' : 'Join trip'}

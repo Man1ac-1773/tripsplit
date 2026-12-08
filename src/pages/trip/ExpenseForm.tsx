@@ -146,6 +146,7 @@ export default function ExpenseForm({ expense, onDone }: { expense?: Expense; on
                       type="checkbox"
                       checked={chosen.has(m.id)}
                       disabled={locked && !chosen.has(m.id)}
+                      aria-describedby={away ? `away-${m.id}` : undefined}
                       onChange={(e) => {
                         setTouchedPeople(true);
                         const next = new Set(chosen);
@@ -167,11 +168,12 @@ export default function ExpenseForm({ expense, onDone }: { expense?: Expense; on
                       onChange={(e) => setExact({ ...exact, [m.id]: e.target.value })}
                       placeholder="0"
                       aria-label={`Share for ${m.name}`}
+                      aria-describedby={away ? `away-${m.id}` : undefined}
                     />
                   </label>
                 )}
                 {away && (
-                  <small className="hint">
+                  <small className="hint" id={`away-${m.id}`}>
                     {name(m.id)} was not on the trip at this time{isAdmin ? '. As admin you can still include them.' : '.'}
                   </small>
                 )}
