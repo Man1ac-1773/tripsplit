@@ -1,3 +1,5 @@
+[![CI](https://github.com/Man1ac-1773/tripsplit/actions/workflows/ci.yml/badge.svg)](https://github.com/Man1ac-1773/tripsplit/actions/workflows/ci.yml)
+
 # TripSplit
 
 A shared trip planner and expense splitter. Plan the route together, log who paid for what, and finish with the fewest transfers that settle everyone up.
