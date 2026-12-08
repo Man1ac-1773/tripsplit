@@ -48,8 +48,8 @@ export default function App() {
             navigate('/');
           }}
         >
-          <img src="/favicon.svg" alt="" width="24" height="24" />
-          TripSplit
+          <img src="/favicon.svg" alt="" width="22" height="22" />
+          tripsplit
         </a>
       </header>
       <main id="main" tabIndex={-1}>

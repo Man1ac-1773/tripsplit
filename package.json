@@ -12,6 +12,8 @@
     "e2e": "node e2e/walkthrough.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "@neondatabase/serverless": "^1.2.2",
     "nanoid": "^6.0.2",
     "react": "^19.3.1",
