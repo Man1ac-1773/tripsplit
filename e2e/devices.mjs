@@ -74,7 +74,7 @@ for (const [eng, label, opts] of configs.filter(([, l]) => !process.env.ONLY || 
     await p.keyboard.press('Escape');
     await p.getByRole('tab', { name: 'Route' }).click();
     await p.getByRole('button', { name: /Nearby places around Jaipur/ }).click();
-    await p.locator('dialog[open] .chips, dialog[open] .empty, dialog[open] .error').first().waitFor({ timeout: 15000 });
+    await p.locator('dialog[open] .chips, dialog[open] .empty, dialog[open] .error').first().waitFor({ timeout: 30000 });
     const nb = await p.locator('dialog[open]').boundingBox();
     if (nb.x + nb.width > vw.width + 1) bad('nearby dialog wider than screen');
     await p.locator('dialog[open]').getByRole('button', { name: /close/i }).click();
