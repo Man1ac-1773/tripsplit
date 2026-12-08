@@ -345,10 +345,35 @@ async function joinTrip(db: Db, req: ApiRequest): Promise<ApiResponse> {
   return { status: 201, body: { tripId, memberId, token } };
 }
 
+/** Long-poll tuning: how long a `wait` request may be held open, and how often it re-checks. */
+export const LONG_POLL = { maxMs: 20_000, everyMs: 750 };
+
+/**
+ * Waits until the trip's version differs from `since` or the time budget runs
+ * out. Each check is one primary-key lookup, so a held request is cheap.
+ */
+async function waitForChange(db: Db, tripId: string, since: number, waitMs: number): Promise<number> {
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, Math.min(LONG_POLL.everyMs, Math.max(0, deadline - Date.now()))));
+    const rows = await db.query('SELECT version FROM trips WHERE id = $1', [tripId]);
+    if (!rows[0]) throw new HttpError(404, 'Trip not found');
+    const v = Number(rows[0].version);
+    if (v !== since) return v;
+  }
+  return since;
+}
+
 async function getTrip(db: Db, req: ApiRequest, tripId: string): Promise<ApiResponse> {
   const actor = await authenticate(db, req, tripId);
   const since = Number(req.query.v);
-  if (Number.isFinite(since) && since === actor.version) return { status: 200, body: { unchanged: true, version: actor.version } };
+  if (Number.isFinite(since) && since === actor.version) {
+    // `wait=1` turns this into a long poll: hold the request until something changes.
+    const waitMs = req.query.wait === '1' ? LONG_POLL.maxMs : 0;
+    if (!waitMs || (await waitForChange(db, tripId, since, waitMs)) === since) {
+      return { status: 200, body: { unchanged: true, version: actor.version } };
+    }
+  }
   const [trips, members, stops, expenses, payments, activity] = await Promise.all([
     db.query(`SELECT ${TRIP_COLS} FROM trips WHERE id = $1`, [tripId]),
     loadMembers(db, tripId),

@@ -8,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, token?: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -18,8 +18,10 @@ export async function api<T>(method: string, path: string, body?: unknown, token
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
     });
-  } catch {
+  } catch (e) {
+    if (signal?.aborted) throw e;
     throw new ApiError(0, 'You appear to be offline. Check your connection and try again.');
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string };

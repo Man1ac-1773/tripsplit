@@ -292,3 +292,34 @@ describe('route geo', () => {
     expect((await call('GET', `/trips/${created.tripId}/stops/${renamed.id}/nearby`, undefined, other.token)).status).toBe(403);
   });
 });
+
+describe('long polling', () => {
+  it('holds a wait request until another member changes the trip', async () => {
+    const { LONG_POLL } = await import('../server/api.js');
+    const saved = { ...LONG_POLL };
+    Object.assign(LONG_POLL, { maxMs: 3000, everyMs: 50 });
+    try {
+      const created = await ok('POST', '/trips', { ...tripBody, adminName: 'Asha' });
+      const { tripId, token } = created as { tripId: string; token: string };
+      const v = (await snapshot(tripId, token)).trip.version;
+
+      const idle = Date.now();
+      Object.assign(LONG_POLL, { maxMs: 300 });
+      const quiet = await call('GET', `/trips/${tripId}`, undefined, token, { v: String(v), wait: '1' });
+      expect(quiet.body).toMatchObject({ unchanged: true });
+      expect(Date.now() - idle).toBeGreaterThanOrEqual(250);
+
+      Object.assign(LONG_POLL, { maxMs: 3000 });
+      const started = Date.now();
+      const pending = call('GET', `/trips/${tripId}`, undefined, token, { v: String(v), wait: '1' });
+      setTimeout(() => void ok('POST', `/trips/${tripId}/stops`, { name: 'Midway', position: 1.5 }, token), 200);
+      const res = await pending;
+      const snap = res.body as TripSnapshot;
+      expect(snap.trip.version).toBeGreaterThan(v);
+      expect(snap.stops.map((s) => s.name)).toContain('Midway');
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      Object.assign(LONG_POLL, saved);
+    }
+  });
+});
