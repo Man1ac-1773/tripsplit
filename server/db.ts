@@ -55,6 +55,7 @@ const SCHEMA: string[] = [
     CONSTRAINT stops_times_check CHECK (arrive_at IS NULL OR depart_at IS NULL OR depart_at >= arrive_at)
   )`,
   `CREATE INDEX IF NOT EXISTS stops_trip_idx ON stops(trip_id)`,
+  `ALTER TABLE stops ADD COLUMN IF NOT EXISTS lat double precision, ADD COLUMN IF NOT EXISTS lng double precision`,
   `CREATE TABLE IF NOT EXISTS expenses (
     id text PRIMARY KEY,
     trip_id text NOT NULL REFERENCES trips(id) ON DELETE CASCADE,

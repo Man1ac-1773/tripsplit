@@ -266,3 +266,29 @@ describe('default join time', () => {
     expect(exp.status).toBe(201);
   });
 });
+
+describe('route geo', () => {
+  it('stores looked-up coordinates on stops and serves nearby places', async () => {
+    const { setGeoProviders } = await import('../server/geo.js');
+    setGeoProviders({
+      geocoder: async (name) => (name === 'Nowhere' ? null : { lat: 26.9, lng: 75.8 }),
+      placeFinder: async () => [{ title: 'Hawa Mahal', description: 'Palace in Jaipur', distanceM: 1200, url: 'https://en.wikipedia.org/?curid=1' }],
+    });
+    const created = (await call('POST', '/trips', { ...tripBody, adminName: 'Geo' })).body as { tripId: string; token: string };
+    const snap = await snapshot(created.tripId, created.token);
+    expect(snap.stops.every((s) => s.lat === 26.9 && s.lng === 75.8)).toBe(true);
+    const near = await call('GET', `/trips/${created.tripId}/stops/${snap.stops[0].id}/nearby`, undefined, created.token);
+    expect(near.status).toBe(200);
+    expect((near.body as { places: { title: string }[] }).places[0].title).toBe('Hawa Mahal');
+    // Renaming to an unknown place clears the pin, and suggestions say so.
+    await ok('PATCH', `/trips/${created.tripId}/stops/${snap.stops[0].id}`, { version: snap.stops[0].version, name: 'Nowhere' }, created.token);
+    const after = await snapshot(created.tripId, created.token);
+    const renamed = after.stops.find((s) => s.id === snap.stops[0].id)!;
+    expect(renamed.lat).toBeNull();
+    const none = await call('GET', `/trips/${created.tripId}/stops/${renamed.id}/nearby`, undefined, created.token);
+    expect((none.body as { located: boolean }).located).toBe(false);
+    // Other trips can't read this trip's stops.
+    const other = (await call('POST', '/trips', { ...tripBody, adminName: 'Eve' })).body as { token: string };
+    expect((await call('GET', `/trips/${created.tripId}/stops/${renamed.id}/nearby`, undefined, other.token)).status).toBe(403);
+  });
+});

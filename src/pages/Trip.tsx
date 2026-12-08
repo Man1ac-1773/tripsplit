@@ -58,6 +58,7 @@ export default function TripPage({ tripId }: { tripId: string }) {
           await refresh();
         }
       },
+      get: <T,>(path: string) => api<T>('GET', `/trips/${tripId}${path}`, undefined, session.token),
     };
   }, [data, session, tripId, refresh]);
 

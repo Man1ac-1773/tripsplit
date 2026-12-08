@@ -11,6 +11,8 @@ export interface TripCtx {
   digits: number;
   /** Authenticated mutation followed by a refresh. Throws ApiError. */
   act: <T = unknown>(method: string, path: string, body?: unknown) => Promise<T>;
+  /** Authenticated read under this trip (no refresh). Throws ApiError. */
+  get: <T = unknown>(path: string) => Promise<T>;
 }
 
 export const TripContext = createContext<TripCtx | null>(null);

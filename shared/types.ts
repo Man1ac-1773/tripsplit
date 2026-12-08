@@ -65,6 +65,8 @@ export interface Stop {
   departAt: string | null; // ISO timestamp
   notes: string;
   modeToNext: TravelMode | null; // mode for the leg from this stop to the next one
+  lat: number | null; // looked up from the name on the server; null if unknown
+  lng: number | null;
   version: number;
 }
 

@@ -43,6 +43,10 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 - **Table view for every chart,** plus dark mode, keyboard navigation and screen-reader labels.
 - **Offline-aware.** When the connection drops it shows the last saved data with a banner.
 - **Length of stay** shown for each stop, worked out from its arrive and depart times.
+- **Route map** (the PS's scenario step 8). A schematic SVG map of the stops with a line style for each travel mode and labels that don't collide. It's drawn in the browser with no map tiles and no third-party requests, so the strict CSP stays intact.
+- **Travel estimates for each leg.** Distance and time from the coordinates, using a detour factor, typical speed and boarding overhead for each mode (for example, a flight adds 2 h of airport time). There's also a trip total.
+- **Places to visit near each stop.** Sights within 10 km from Wikipedia geosearch. Landmarks like forts, palaces, temples and lakes are ranked first. Administrative pages such as constituencies, railway halts and wards are filtered out.
+- **Smart place lookup.** Stops are geocoded on the server with OpenStreetMap Nominatim (rate-limited to one request per second, results cached). Ambiguous names are resolved toward the rest of the trip, so "Goa" after Mumbai lands in India, not Genoa. Lookups fail soft: a stop that can't be found still works, it just isn't drawn on the map.
 
 ## The late-joiner rule
 

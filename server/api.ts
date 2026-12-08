@@ -2,6 +2,8 @@
 // to the Vite dev server in vite.config.ts.
 
 import { createHash, randomBytes } from 'node:crypto';
+import type { Coords } from '../shared/geo.js';
+import { geocode, nearbyPlaces } from './geo.js';
 import { customAlphabet, nanoid } from 'nanoid';
 import {
   formatAmount,
@@ -150,6 +152,8 @@ function toStop(r: Row): Stop {
     departAt: isoOrNull(r.depart_at),
     notes: String(r.notes ?? ''),
     modeToNext: (r.mode_to_next as Stop['modeToNext']) ?? null,
+    lat: r.lat == null ? null : Number(r.lat),
+    lng: r.lng == null ? null : Number(r.lng),
     version: Number(r.version),
   };
 }
@@ -270,7 +274,9 @@ export function createTripStatements(
   input: TripInput,
   admin: { id: string; name: string; tokenHash: string; joinedAt?: string },
   isDemo = false,
+  coords: (Coords | null)[] = [],
 ): Statement[] {
+  const [o, d] = coords;
   return [
     {
       text: `INSERT INTO trips (id, name, origin, destination, start_date, end_date, currency, budget, join_code, is_demo)
@@ -282,8 +288,8 @@ export function createTripStatements(
       params: [admin.id, tripId, admin.name, admin.tokenHash, admin.joinedAt ?? null],
     },
     {
-      text: `INSERT INTO stops (id, trip_id, name, position) VALUES ($1, $2, $3, 1), ($4, $2, $5, 2)`,
-      params: [nanoid(), tripId, input.origin, nanoid(), input.destination],
+      text: `INSERT INTO stops (id, trip_id, name, position, lat, lng) VALUES ($1, $2, $3, 1, $6, $7), ($4, $2, $5, 2, $8, $9)`,
+      params: [nanoid(), tripId, input.origin, nanoid(), input.destination, o?.lat ?? null, o?.lng ?? null, d?.lat ?? null, d?.lng ?? null],
     },
     log(tripId, admin.id, `${admin.name} created the trip`),
   ];
@@ -297,7 +303,9 @@ async function createTrip(db: Db, req: ApiRequest): Promise<ApiResponse> {
   const tripId = nanoid();
   const memberId = nanoid();
   const token = newToken();
-  await db.tx(createTripStatements(tripId, input, { id: memberId, name: adminName, tokenHash: hashToken(token) }));
+  const origin = await geocode(input.origin);
+  const coords = [origin, await geocode(input.destination, origin)];
+  await db.tx(createTripStatements(tripId, input, { id: memberId, name: adminName, tokenHash: hashToken(token) }, false, coords));
   return { status: 201, body: { tripId, memberId, token } };
 }
 
@@ -535,11 +543,12 @@ async function addStop(db: Db, req: ApiRequest, actor: Actor): Promise<ApiRespon
   const count = await db.query('SELECT count(*)::int AS n FROM stops WHERE trip_id = $1', [actor.tripId]);
   if (Number(count[0]?.n) >= LIMITS.stops) throw new HttpError(409, 'This route has reached its stop limit');
   const id = nanoid();
+  const at = await geocode(f.name, await nearestPin(db, actor.tripId, f.position));
   await db.tx([
     {
-      text: `INSERT INTO stops (id, trip_id, name, position, arrive_at, depart_at, notes, mode_to_next)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      params: [id, actor.tripId, f.name, f.position, f.arrive_at ?? null, f.depart_at ?? null, f.notes ?? '', f.mode_to_next ?? null],
+      text: `INSERT INTO stops (id, trip_id, name, position, arrive_at, depart_at, notes, mode_to_next, lat, lng)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      params: [id, actor.tripId, f.name, f.position, f.arrive_at ?? null, f.depart_at ?? null, f.notes ?? '', f.mode_to_next ?? null, at?.lat ?? null, at?.lng ?? null],
     },
     bump(actor.tripId),
     log(actor.tripId, actor.memberId, `${await memberName(db, actor.memberId)} added stop ${f.name}`),
@@ -553,7 +562,9 @@ async function updateStop(db: Db, req: ApiRequest, actor: Actor, stopId: string)
   const version = v.integer(b.version, 'Version', 1, 1e9);
   const f = stopFields(b);
   checkStopTimes(f.arrive_at, f.depart_at);
-  const set = setClause(f, 4);
+  // A renamed stop is looked up again; an unknown place clears the old pin.
+  const at = f.name === undefined ? undefined : await geocode(f.name, await nearestPin(db, actor.tripId, f.position, stopId));
+  const set = setClause({ ...f, lat: at === undefined ? undefined : (at?.lat ?? null), lng: at === undefined ? undefined : (at?.lng ?? null) }, 4);
   if (!set.sql) throw v.badRequest('Nothing to update');
   const what = f.mode_to_next !== undefined ? 'the travel mode from' : f.position !== undefined ? 'the route order for' : 'stop';
   const [rows] = await db.tx([
@@ -574,6 +585,28 @@ async function updateStop(db: Db, req: ApiRequest, actor: Actor, stopId: string)
     throw new HttpError(409, 'Someone else just edited this stop. Your view has been refreshed; please try again.');
   }
   return { status: 200, body: { ok: true } };
+}
+
+/** Coordinates of the located stop closest in route order, used to disambiguate place names. */
+async function nearestPin(db: Db, tripId: string, position: number | undefined, exclude = ''): Promise<Coords | null> {
+  const rows = await db.query(
+    `SELECT lat, lng FROM stops WHERE trip_id = $1 AND id <> $2 AND lat IS NOT NULL
+      ORDER BY abs(position - COALESCE($3::float8, (SELECT position FROM stops WHERE id = $2), 0)) LIMIT 1`,
+    [tripId, exclude, position ?? null],
+  );
+  return rows.length ? { lat: Number(rows[0].lat), lng: Number(rows[0].lng) } : null;
+}
+
+/** Notable places within 10 km of a stop, for "what to see" suggestions. */
+async function stopNearby(db: Db, actor: Actor, stopId: string): Promise<ApiResponse> {
+  const rows = await db.query('SELECT name, lat, lng FROM stops WHERE id = $1 AND trip_id = $2', [stopId, actor.tripId]);
+  if (!rows.length) throw new HttpError(404, 'Stop not found');
+  const { name, lat, lng } = rows[0];
+  if (lat == null || lng == null) return { status: 200, body: { places: [], located: false } };
+  rateLimit(`nearby:${actor.tripId}`, 60);
+  const places = await nearbyPlaces({ lat: Number(lat), lng: Number(lng) }, String(name));
+  if (places === null) throw new HttpError(503, 'Suggestions are unavailable right now. Please try again in a moment.');
+  return { status: 200, body: { places, located: true } };
 }
 
 async function deleteStop(db: Db, actor: Actor, stopId: string): Promise<ApiResponse> {
@@ -778,6 +811,7 @@ const tripRoutes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: 'POST', pattern: /^\/stops$/, handler: (db, req, a) => addStop(db, req, a) },
   { method: 'PATCH', pattern: /^\/stops\/([\w-]+)$/, handler: updateStop },
   { method: 'DELETE', pattern: /^\/stops\/([\w-]+)$/, handler: (db, _r, a, id) => deleteStop(db, a, id) },
+  { method: 'GET', pattern: /^\/stops\/([\w-]+)\/nearby$/, handler: (db, _r, a, id) => stopNearby(db, a, id) },
   { method: 'POST', pattern: /^\/expenses$/, handler: (db, req, a) => addExpense(db, req, a) },
   { method: 'PATCH', pattern: /^\/expenses\/([\w-]+)$/, handler: updateExpense },
   { method: 'DELETE', pattern: /^\/expenses\/([\w-]+)$/, handler: (db, _r, a, id) => deleteExpense(db, a, id) },

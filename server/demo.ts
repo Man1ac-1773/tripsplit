@@ -47,18 +47,18 @@ export function buildDemo(now: Date, adminTokenHash: string): { tripId: string; 
 
   // Replace the default two stops with the full route (Ajmer was inserted on Day 3).
   statements.push({ text: 'DELETE FROM stops WHERE trip_id = $1', params: [tripId] });
-  const stops: [string, number, string | null, string | null, TravelMode | null, string][] = [
-    ['Delhi', 1, null, at(1, 6), 'train', 'Shatabdi from New Delhi station, coach C4'],
-    ['Jaipur', 2, at(1, 10, 30), at(3, 9), 'car', 'Hotel near Hawa Mahal. Amber Fort on Day 2.'],
-    ['Ajmer', 2.5, at(3, 11), at(3, 16), 'car', 'Added on Day 3. Quick stop at Ajmer Sharif Dargah.'],
-    ['Pushkar', 3, at(3, 17), at(5, 7), 'bus', 'Lake-side guesthouse. Sunset at Savitri temple.'],
-    ['Udaipur', 4, at(5, 13), at(6, 18), null, 'City Palace and a boat ride on Lake Pichola.'],
+  const stops: [string, number, string | null, string | null, TravelMode | null, string, number, number][] = [
+    ['Delhi', 1, null, at(1, 6), 'train', 'Shatabdi from New Delhi station, coach C4', 28.6139, 77.209],
+    ['Jaipur', 2, at(1, 10, 30), at(3, 9), 'car', 'Hotel near Hawa Mahal. Amber Fort on Day 2.', 26.9124, 75.7873],
+    ['Ajmer', 2.5, at(3, 11), at(3, 16), 'car', 'Added on Day 3. Quick stop at Ajmer Sharif Dargah.', 26.4499, 74.6399],
+    ['Pushkar', 3, at(3, 17), at(5, 7), 'bus', 'Lake-side guesthouse. Sunset at Savitri temple.', 26.4897, 74.5511],
+    ['Udaipur', 4, at(5, 13), at(6, 18), null, 'City Palace and a boat ride on Lake Pichola.', 24.5854, 73.7125],
   ];
-  for (const [name, position, arriveAt, departAt, mode, notes] of stops) {
+  for (const [name, position, arriveAt, departAt, mode, notes, lat, lng] of stops) {
     statements.push({
-      text: `INSERT INTO stops (id, trip_id, name, position, arrive_at, depart_at, notes, mode_to_next)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      params: [nanoid(), tripId, name, position, arriveAt, departAt, notes, mode],
+      text: `INSERT INTO stops (id, trip_id, name, position, arrive_at, depart_at, notes, mode_to_next, lat, lng)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      params: [nanoid(), tripId, name, position, arriveAt, departAt, notes, mode, lat, lng],
     });
   }
 

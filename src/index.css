@@ -1257,6 +1257,14 @@ progress::-moz-progress-bar {
 dialog {
   border-color: var(--border-strong);
   box-shadow: 8px 8px 0 var(--accent-soft);
+  padding: 1.25rem;
+}
+dialog > div,
+dialog > form {
+  padding: 0;
+}
+.block {
+  display: block;
 }
 dialog::backdrop {
   background: rgb(0 0 0 / 0.7);
@@ -1289,4 +1297,86 @@ dialog::backdrop {
   align-self: flex-start;
   width: auto;
   padding-inline: 1.5rem;
+}
+
+/* Route map */
+.route-map {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.route-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.map-grid {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 0.5;
+  opacity: 0.6;
+}
+.map-leg {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.map-leg.mode-flight {
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+.map-leg.mode-train {
+  stroke-dasharray: 10 4;
+}
+.map-leg.mode-bus,
+.map-leg.mode-bike {
+  stroke-dasharray: 6 4;
+}
+.map-leg.mode-walk {
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+.map-leg.mode-none {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+.map-stop rect {
+  fill: var(--accent);
+}
+.map-num {
+  font: 700 11px var(--mono);
+  fill: var(--accent-ink);
+}
+.map-label {
+  font: 600 13px var(--font);
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+}
+.route-map figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+}
+.mono {
+  font-family: var(--mono);
+}
+.leg-est {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.nearby .row {
+  justify-content: space-between;
+  gap: 1rem;
+}
+@media (forced-colors: active) {
+  .map-leg,
+  .map-stop rect {
+    stroke: CanvasText;
+    fill: CanvasText;
+  }
 }

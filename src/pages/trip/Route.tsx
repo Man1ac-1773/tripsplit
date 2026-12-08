@@ -2,7 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { MODE_LABELS, TRAVEL_MODES, type Stop, type TravelMode } from '../../../shared/types';
 import { Dialog, Empty, ErrorNote, Field } from '../../components/ui';
 import { ApiError, fmtDateTime, fromLocalInput, toLocalInput } from '../../lib';
+import { formatKm, formatMinutes, legEstimates } from '../../../shared/geo';
 import { useTripCtx } from './context';
+import Nearby from './Nearby';
+import RouteMap from './RouteMap';
 
 type Editing = { stop?: Stop; position: number } | null;
 
@@ -11,6 +14,8 @@ export default function Route() {
   const stops = snap.stops;
   const [editing, setEditing] = useState<Editing>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exploring, setExploring] = useState<Stop | null>(null);
+  const legs = legEstimates(stops);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -46,6 +51,7 @@ export default function Route() {
         )}
       </div>
       <ErrorNote error={error} />
+      <RouteMap stops={stops} />
       {stops.length === 0 ? (
         <Empty title="No stops yet">
           <p>Add where the trip starts and where it goes.</p>
@@ -74,6 +80,9 @@ export default function Route() {
                         aria-label={`Move ${s.name} later`}
                       >
                         ↓
+                      </button>
+                      <button type="button" className="btn small ghost" onClick={() => setExploring(s)} aria-label={`Places to visit near ${s.name}`}>
+                        Nearby
                       </button>
                       <button type="button" className="btn small ghost" onClick={() => setEditing({ stop: s, position: s.position })} aria-label={`Edit ${s.name}`}>
                         Edit
@@ -118,6 +127,12 @@ export default function Route() {
                       ))}
                     </select>
                   </label>
+                  {legs[i] && (
+                    <span className="leg-est mono">
+                      ≈ {formatKm(legs[i].km)} · {formatMinutes(legs[i].minutes)}
+                      {legs[i].assumed && <span className="muted"> (by road)</span>}
+                    </span>
+                  )}
                   {!closed && (
                     <button type="button" className="btn small ghost" onClick={() => setEditing({ position: between(i + 1) })}>
                       + Stop here
@@ -129,6 +144,9 @@ export default function Route() {
           ))}
         </ol>
       )}
+      <Dialog title={exploring ? `Around ${exploring.name}` : 'Nearby'} open={exploring !== null} onClose={() => setExploring(null)}>
+        {exploring && <Nearby stop={exploring} />}
+      </Dialog>
       <Dialog title={editing?.stop ? `Edit ${editing.stop.name}` : 'Add stop'} open={editing !== null} onClose={() => setEditing(null)}>
         {editing && <StopForm editing={editing} onDone={() => setEditing(null)} />}
       </Dialog>
