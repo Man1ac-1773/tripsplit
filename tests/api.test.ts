@@ -250,3 +250,19 @@ describe('robustness', () => {
     expect(last).toBe(429);
   });
 });
+
+describe('default join time', () => {
+  it('lets the creator and a pre-trip joiner be charged for an expense logged right now', async () => {
+    const res = await call('POST', '/trips', {
+      name: 'Now trip', origin: 'A', destination: 'B', startDate: '2099-01-01', endDate: '2099-01-03', currency: 'INR', adminName: 'Asha',
+    });
+    const { tripId, token, memberId } = res.body as { tripId: string; token: string; memberId: string };
+    const snap0 = (await call('GET', `/trips/${tripId}`, undefined, token)).body as { trip: { joinCode: string } };
+    const joined = (await call('POST', '/join', { code: snap0.trip.joinCode, name: 'Bilal' })).body as { memberId: string; token: string };
+    const minuteNow = new Date(Math.floor(Date.now() / 60000) * 60000).toISOString();
+    const exp = await call('POST', `/trips/${tripId}/expenses`, {
+      title: 'Advance booking', amount: 100000, category: 'stay', spentAt: minuteNow, paidBy: memberId, splitType: 'equal', participants: [memberId, joined.memberId],
+    }, joined.token);
+    expect(exp.status).toBe(201);
+  });
+});

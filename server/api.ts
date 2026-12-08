@@ -255,6 +255,15 @@ function tripInput(b: Record<string, unknown>): TripInput {
   return input;
 }
 
+/**
+ * Default join time for someone added "now": anyone who joins before the trip
+ * starts is a member from the beginning (trip creation, so pre-booked costs
+ * include them); a mid-trip joiner joins now. Floored to the minute because
+ * expense times are entered with minute precision.
+ */
+const JOINED_NOW = `(SELECT CASE WHEN now() < start_date::timestamp AT TIME ZONE 'UTC'
+  THEN date_trunc('minute', created_at) ELSE date_trunc('minute', now()) END FROM trips WHERE id = $2)`;
+
 /** Statements that create a trip, its admin and the origin/destination stops. */
 export function createTripStatements(
   tripId: string,
@@ -269,8 +278,8 @@ export function createTripStatements(
       params: [tripId, input.name, input.origin, input.destination, input.startDate, input.endDate, input.currency, input.budget, newJoinCode(), isDemo],
     },
     {
-      text: `INSERT INTO members (id, trip_id, name, role, token_hash, joined_at) VALUES ($1, $2, $3, 'admin', $4, $5)`,
-      params: [admin.id, tripId, admin.name, admin.tokenHash, admin.joinedAt ?? new Date().toISOString()],
+      text: `INSERT INTO members (id, trip_id, name, role, token_hash, joined_at) VALUES ($1, $2, $3, 'admin', $4, COALESCE($5::timestamptz, ${JOINED_NOW}))`,
+      params: [admin.id, tripId, admin.name, admin.tokenHash, admin.joinedAt ?? null],
     },
     {
       text: `INSERT INTO stops (id, trip_id, name, position) VALUES ($1, $2, $3, 1), ($4, $2, $5, 2)`,
@@ -319,7 +328,7 @@ async function joinTrip(db: Db, req: ApiRequest): Promise<ApiResponse> {
   const token = newToken();
   await db.tx([
     {
-      text: `INSERT INTO members (id, trip_id, name, role, token_hash, joined_at) VALUES ($1, $2, $3, 'member', $4, now())`,
+      text: `INSERT INTO members (id, trip_id, name, role, token_hash, joined_at) VALUES ($1, $2, $3, 'member', $4, ${JOINED_NOW})`,
       params: [memberId, tripId, name, hashToken(token)],
     },
     bump(tripId),
@@ -410,13 +419,16 @@ async function addMember(db: Db, req: ApiRequest, actor: Actor): Promise<ApiResp
   requireOpen(actor);
   const b = v.object(req.body);
   const name = v.text(b.name, 'Name', { max: 40 });
-  const joinedAt = b.joinedAt == null || b.joinedAt === '' ? new Date().toISOString() : v.timestamp(b.joinedAt, 'Joined at');
+  const joinedAt = b.joinedAt == null || b.joinedAt === '' ? null : v.timestamp(b.joinedAt, 'Joined at');
   const members = await loadMembers(db, actor.tripId);
   if (members.length >= LIMITS.members) throw new HttpError(409, 'This trip has reached its member limit');
   if (members.some((m) => m.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `"${name}" is already on this trip`);
   const id = nanoid();
   await db.tx([
-    { text: `INSERT INTO members (id, trip_id, name, role, joined_at) VALUES ($1, $2, $3, 'member', $4)`, params: [id, actor.tripId, name, joinedAt] },
+    {
+      text: `INSERT INTO members (id, trip_id, name, role, joined_at) VALUES ($1, $2, $3, 'member', COALESCE($4::timestamptz, ${JOINED_NOW}))`,
+      params: [id, actor.tripId, name, joinedAt],
+    },
     bump(actor.tripId),
     log(actor.tripId, actor.memberId, `${await memberName(db, actor.memberId)} added ${name}`),
   ]);
