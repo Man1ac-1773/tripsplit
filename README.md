@@ -29,6 +29,21 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 | End-of-trip analysis | Total, per-person average, fixed vs variable, busiest day, budget variance, spend by category, day-wise trend, paid vs consumed per person, final settlement, a table view of every chart, and a CSV export. |
 | States | Loading, empty, error and offline/stale states on every screen. Errors from the API are human-readable. |
 
+## Extra features (beyond section 4)
+
+- **One-click demo trip.** The PS's Rajasthan scenario comes pre-filled, with Neha joining on Day 4, so evaluators can see everything without any setup.
+- **Near-real-time sync.** Version polling every ~4 s with a ~50-byte "unchanged" reply. It pauses when the tab is hidden and catches up on reconnect.
+- **Record payments.** "Mark paid" on a settlement step records the transfer, and balances update for everyone.
+- **Trip budget.** A progress bar on the overview, and over/under budget in the summary.
+- **Activity feed.** Who added, edited or removed what, and when.
+- **CSV export** of every expense with each person's share. Safe against formula injection.
+- **Personal device links.** No accounts. An admin can reissue a lost link, which revokes the old one, and rotate a leaked invite code.
+- **Close and reopen a trip.** A closed trip is read-only.
+- **Search and filters** on expenses by text, category and person.
+- **Table view for every chart,** plus dark mode, keyboard navigation and screen-reader labels.
+- **Offline-aware.** When the connection drops it shows the last saved data with a banner.
+- **Length of stay** shown for each stop, worked out from its arrive and depart times.
+
 ## The late-joiner rule
 
 A member is **active** for an expense when `joinedAt ≤ spentAt < leftAt` (`shared/money.ts → isActiveAt`).

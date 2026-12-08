@@ -94,6 +94,7 @@ export default function Route() {
                     {s.arriveAt && <>Arrive {fmtDateTime(s.arriveAt)}</>}
                     {s.arriveAt && s.departAt && ' · '}
                     {s.departAt && <>Leave {fmtDateTime(s.departAt)}</>}
+                    {s.arriveAt && s.departAt && <> · Stay {stayLength(s.arriveAt, s.departAt)}</>}
                   </p>
                 )}
                 {s.notes && <p className="notes">{s.notes}</p>}
@@ -203,4 +204,15 @@ function StopForm({ editing, onDone }: { editing: NonNullable<Editing>; onDone: 
       </div>
     </form>
   );
+}
+
+/** Human-readable length of stay, e.g. "2 days 4 h" or "45 min". */
+function stayLength(arrive: string, depart: string): string {
+  const mins = Math.max(0, Math.round((Date.parse(depart) - Date.parse(arrive)) / 60000));
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d) return `${d} day${d === 1 ? '' : 's'}${h ? ` ${h} h` : ''}`;
+  if (h) return `${h} h${m ? ` ${m} min` : ''}`;
+  return `${m} min`;
 }
