@@ -2,7 +2,7 @@
 
 A shared trip planner and expense splitter. Plan the route together, log who paid for what, and finish with the fewest transfers that settle everyone up.
 
-- **Live app:** _added after deploy_
+- **Live app:** https://tripsplit-weld.vercel.app
 - **Problem statement:** [`PS.md`](PS.md)
 
 No sign-up. Create a trip, share the invite code, and everyone gets a personal link that works on any device. Try **"Try a demo trip"** on the home page to see a fully populated Rajasthan trip, including a late joiner, fixed costs and an exact split.
