@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { csvCell } from '../../../shared/csv';
 import { toDecimalString } from '../../../shared/money';
 import { CATEGORIES, CATEGORY_LABELS, type Category } from '../../../shared/types';
-import { Avatar, Empty, ErrorNote } from '../../components/ui';
+import { Avatar, Copy, Empty, ErrorNote } from '../../components/ui';
 import { ApiError, dayKey, fmtDate, fmtDateTime } from '../../lib';
 import { useBalances } from './balances';
 import { useTripCtx } from './context';
@@ -295,9 +295,15 @@ export default function Summary() {
           <p>Everyone is square. Nothing left to settle.</p>
         ) : (
           <>
-            <p className="muted small">
-              {plan.length} transfer{plan.length === 1 ? '' : 's'} settle everything — the fewest possible for this group.
-            </p>
+            <div className="toolbar">
+              <p className="muted small">
+                {plan.length} transfer{plan.length === 1 ? '' : 's'} settle everything — the fewest possible for this group.
+              </p>
+              <Copy
+                label="Copy for group chat"
+                text={[`${trip.name}: settle up`, ...plan.map((t) => `• ${name(t.from)} pays ${name(t.to)} ${money(t.amount)}`)].join('\n')}
+              />
+            </div>
             <ol className="list">
               {plan.map((t) => (
                 <li key={`${t.from}-${t.to}`} className="row">

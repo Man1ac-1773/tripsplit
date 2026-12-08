@@ -38,6 +38,7 @@ No sign-up. Create a trip, share the invite code, and everyone gets a personal l
 - **Record payments.** "Mark paid" on a settlement step records the transfer, and balances update for everyone.
 - **Trip budget.** A progress bar on the overview, and over/under budget in the summary.
 - **Activity feed.** Who added, edited or removed what, and when.
+- **Copy for group chat.** One tap copies the settlement as plain text, ready to paste into WhatsApp.
 - **CSV export** of every expense with each person's share. Safe against formula injection.
 - **Personal device links.** No accounts. An admin can reissue a lost link, which revokes the old one, and rotate a leaked invite code.
 - **Close and reopen a trip.** A closed trip is read-only.
