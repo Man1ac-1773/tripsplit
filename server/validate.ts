@@ -77,9 +77,18 @@ export function finite(v: unknown, field: string): number {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** True when a leading YYYY-MM-DD names a real day (JS would roll 30 Feb over to March). */
+function realDay(v: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  if (!m) return true;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d;
+}
+
 /** Calendar date "YYYY-MM-DD". */
 export function date(v: unknown, field: string): string {
-  if (typeof v !== 'string' || !DATE_RE.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) {
+  if (typeof v !== 'string' || !DATE_RE.test(v) || !realDay(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) {
     throw badRequest(`${field} must be a date (YYYY-MM-DD)`);
   }
   return v;
@@ -89,7 +98,7 @@ export function date(v: unknown, field: string): string {
 export function timestamp(v: unknown, field: string): string {
   if (typeof v !== 'string' || v.length > 40) throw badRequest(`${field} must be a date and time`);
   const t = Date.parse(v);
-  if (Number.isNaN(t) || t < Date.UTC(1990, 0, 1) || t > Date.UTC(2200, 0, 1)) {
+  if (Number.isNaN(t) || !realDay(v) || t < Date.UTC(1990, 0, 1) || t > Date.UTC(2200, 0, 1)) {
     throw badRequest(`${field} must be a valid date and time`);
   }
   return new Date(t).toISOString();

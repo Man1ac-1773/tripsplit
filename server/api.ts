@@ -585,6 +585,7 @@ async function addStop(db: Db, req: ApiRequest, actor: Actor): Promise<ApiRespon
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       params: [id, actor.tripId, f.name, f.position, f.arrive_at ?? null, f.depart_at ?? null, f.notes ?? '', f.mode_to_next ?? null, at?.lat ?? null, at?.lng ?? null],
     },
+    renumberStops(actor.tripId),
     bump(actor.tripId),
     log(actor.tripId, actor.memberId, `${await memberName(db, actor.memberId)} added stop ${f.name}`),
   ]);
@@ -613,6 +614,7 @@ async function updateStop(db: Db, req: ApiRequest, actor: Actor, stopId: string)
       actor,
       `${await memberName(db, actor.memberId)} changed ${what} `,
     ),
+    renumberStops(actor.tripId),
     bump(actor.tripId),
   ]);
   if (!rows.length) {
@@ -621,6 +623,23 @@ async function updateStop(db: Db, req: ApiRequest, actor: Actor, stopId: string)
     throw new HttpError(409, 'Someone else just edited this stop. Your view has been refreshed; please try again.');
   }
   return { status: 200, body: { ok: true } };
+}
+
+/**
+ * Stops use fractional positions so one can be inserted between two others
+ * without touching the rest. If two people insert at the same spot at once
+ * (equal positions) or the gaps get too small for floating point, renumber
+ * the whole route 1..n in its current order so later inserts land correctly.
+ */
+function renumberStops(tripId: string): Statement {
+  return {
+    text: `UPDATE stops s SET position = r.rn
+             FROM (SELECT id, row_number() OVER (ORDER BY position, created_at, id)::float8 AS rn FROM stops WHERE trip_id = $1) r
+            WHERE s.id = r.id AND s.trip_id = $1
+              AND EXISTS (SELECT 1 FROM (SELECT position - lag(position) OVER (ORDER BY position) AS gap FROM stops WHERE trip_id = $1) g
+                           WHERE g.gap < 1e-6)`,
+    params: [tripId],
+  };
 }
 
 /** Coordinates of the located stop closest in route order, used to disambiguate place names. */
@@ -695,6 +714,7 @@ export function parseExpense(body: unknown, members: Member[], actorRole: Role):
   if (splitType === 'equal') {
     const chosen = new Set(v.ids(b.participants, 'Participants'));
     for (const id of chosen) if (!byId.has(id)) throw v.badRequest('A selected person is not on this trip');
+    if (chosen.size === 0) throw v.badRequest('Pick at least one person to split this expense with');
     // Stable order (join order) so rounding remainders are assigned deterministically.
     shares = splitEqual(amount, members.filter((m) => chosen.has(m.id)).map((m) => m.id));
   } else {
@@ -886,7 +906,7 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
 
 export async function handle(req: ApiRequest): Promise<ApiResponse> {
   try {
-    if (!['GET', 'HEAD'].includes(req.method) && req.headers['content-type']?.split(';')[0] !== 'application/json' && req.body !== undefined && req.body !== null) {
+    if (!['GET', 'HEAD'].includes(req.method) && req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json' && req.body !== undefined && req.body !== null) {
       throw new HttpError(415, 'Requests must be JSON');
     }
     const db = await getDb();

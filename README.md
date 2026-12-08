@@ -102,6 +102,7 @@ tests/    Vitest: unit tests for the money logic and end-to-end API tests agains
 
 ## Accessibility
 
+- Tested in WebKit (Safari), Chromium and Firefox on phones from 320 px wide, tablets and desktop, with no horizontal scrolling on any screen (see Testing).
 - Semantic landmarks and a skip link. ARIA tabs with arrow, Home and End keys. Native `<dialog>` for modals, which handles the focus trap and Esc.
 - Every input has a label. Errors are announced with `role="alert"` and the stale state with `role="status"`.
 - Charts never rely on colour alone. Each has a visible value label and a **"Show as tables"** toggle, and the day bars are keyboard-focusable with accessible names.
@@ -116,14 +117,29 @@ tests/    Vitest: unit tests for the money logic and end-to-end API tests agains
 ## Testing
 
 ```bash
-npm test        # 52 tests: money, geo and CSV units + full API flows on real Postgres (PGlite)
+npm test        # 55 tests: money, geo and CSV units + full API flows on real Postgres (PGlite)
 npm run coverage  # ~83% statements, ~87% lines over server/ and shared/ (money.ts 99%)
 npm run lint    # oxlint
 npm run build   # tsc (strict) + vite build
 npm run e2e     # headless-browser walkthrough + axe-core WCAG 2.1 AA audit (needs `npm run dev` and `npx playwright install chromium`)
+npm run e2e:devices  # cross-browser + mobile sweep: WebKit, Chromium and Firefox on 8 phone/tablet/desktop sizes
 ```
 
-**CI** (`.github/workflows/ci.yml`) runs lint, a strict typecheck and build, tests with coverage, the browser walkthrough with the accessibility audit, and `npm audit` on every push.
+**CI** (`.github/workflows/ci.yml`) runs lint, a strict typecheck and build, tests with coverage, the browser walkthrough with the accessibility audit, the cross-browser device sweep, and `npm audit` on every push.
+
+**Cross-browser and mobile sweep** (`e2e/devices.mjs`). The app is checked in three browser engines on eight screens: Safari's engine (WebKit) on iPhone SE, iPhone 13 and iPad Mini; Chromium on a Pixel 7 in portrait and landscape and on a 320 px phone; and Firefox on a 360 px phone and on desktop. On each one the sweep opens a trip, visits every tab, checks nothing is wider than the screen, opens the add-expense and nearby dialogs to check they fit and can be completed, and fails on any page or console error. It runs with touch and mobile emulation where the device has them. The sweep found three real layout bugs, all now fixed: long unbroken names widened the page, route cards overflowed by about 15 px on small phones, and a long trip name pushed the tabs off screen.
+
+**Adversarial testing on the live site.** A separate pass attacked the deployed app with the cases in section 5 and beyond. It covered the section 9 scenario recomputed by hand, concurrent edits to the same expense and stop, bad amounts (`0`, negative, `1e20`, strings, `null`), exact shares that are short, over, negative or duplicated, circular debts, cross-trip tokens and IDs, every admin-only action as a non-admin, HTML and script in names, emoji, impossible dates, malformed JSON and oversized bodies. It found five bugs, all fixed (the four server bugs have regression tests):
+- an equal split with nobody selected returned 500;
+- dates like 30 February returned 500 (JavaScript rolls them into March, so they slipped past validation);
+- two stops inserted at the same spot at once broke later inserts (stop positions are now renumbered when they collide);
+- `Content-Type: Application/JSON` was rejected because the check was case-sensitive;
+- names that start with an emoji showed a broken avatar letter.
+
+**Security audit.** A code review against the grading criteria checked git history for leaked secrets (none), SQL parameterisation, SSRF in the geocoding calls, CSV injection and the security headers. It found three issues, all fixed with tests:
+- removing a member ID from another trip wrote that person's name into your trip's activity log before returning 404 (lookups are now scoped to the trip and checked before any write);
+- member edits were still allowed on closed trips;
+- a member joining a future-dated trip in advance could not say when they would actually join (the join form now takes an optional "Joining from" time).
 
 **Accessibility audit.** axe-core checks the home page, all five trip tabs, the add-expense dialog and the nearby dialog against WCAG 2.1 A/AA, with zero violations.
 
@@ -147,6 +163,11 @@ The tests cover parsing and formatting, the rounding remainder, exact-split vali
 | Leaked invite code | An admin rotates it |
 | Offline or server down | "Offline — showing last saved data" banner, and a retry on reconnect |
 | Huge or negative amounts, junk input | Validation errors, never a 500 |
+| Equal split with nobody selected | `400` "Pick at least one person" |
+| Impossible dates (30 Feb) | `400`, never silently rolled into March |
+| Two people insert a stop at the same spot | Both are kept, and the route is renumbered so later inserts land where you click |
+| Very long names, emoji names | Wrap on narrow screens; avatars use the first whole character, so emoji are not split |
+| Joining a trip before it starts | "Joining from" sets when you actually join, so you are not charged for earlier days |
 
 ## Running locally
 

@@ -702,9 +702,15 @@ input[type='radio'] {
 }
 .stop-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem;
   align-items: start;
+}
+.route > *,
+.stop-body,
+.stop-body > * {
+  min-width: 0;
 }
 .notes {
   color: var(--muted);
@@ -1199,6 +1205,14 @@ input[type='datetime-local'] {
 .trip-head h1 {
   font-size: clamp(2rem, 6vw, 3.2rem);
 }
+.trip-head > *,
+h1,
+h2,
+h3,
+.row strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .trip-head {
   gap: 0.6rem;
   padding: 0.5rem 0 0.5rem;
@@ -1406,4 +1420,21 @@ dialog::backdrop {
   border: 1px solid var(--border-strong);
   padding: 0.25rem 0.6rem;
   font-size: 0.85rem;
+}
+
+/* Long unbroken names (or emoji runs) wrap instead of widening the page on phones. */
+body {
+  overflow-wrap: break-word;
+}
+li,
+li > *,
+.row > *,
+.member > *,
+.toolbar > * {
+  min-width: 0;
+}
+li strong,
+li span,
+.member strong {
+  overflow-wrap: anywhere;
 }

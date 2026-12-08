@@ -29,12 +29,14 @@ jobs:
         run: npm run build
       - name: Unit and API tests with coverage
         run: npm run coverage
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install browsers (Chromium, WebKit, Firefox)
+        run: npx playwright install --with-deps chromium webkit firefox
       - name: End-to-end walkthrough and accessibility audit
         run: |
           npx vite --port 5173 --strictPort > vite.log 2>&1 &
           npx --yes wait-on@8 -t 60000 http://localhost:5173
           npm run e2e -- http://localhost:5173
+      - name: Cross-browser and mobile layout sweep
+        run: npm run e2e:devices -- http://localhost:5173
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high

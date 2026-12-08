@@ -11,7 +11,8 @@
     "test": "vitest run",
     "e2e": "node e2e/walkthrough.mjs",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "e2e:devices": "node e2e/devices.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

@@ -80,7 +80,7 @@ export function Avatar({ name }: { name: string }) {
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
     <span className="avatar" data-hue={Math.floor(h / 30)} aria-hidden="true">
-      {name.trim().charAt(0).toUpperCase()}
+      {([...name.trim()][0] ?? '?').toUpperCase()}
     </span>
   );
 }

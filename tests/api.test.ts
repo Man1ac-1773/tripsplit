@@ -362,3 +362,33 @@ describe('audit fixes', () => {
     expect((await call('POST', `/trips/${t.tripId}/payments`, { fromId: d.memberId, toId: t.memberId, amount: 500 }, t.token)).status).toBe(201);
   });
 });
+
+describe('edge-case fixes', () => {
+  it('rejects an empty equal split and impossible dates with 400, not 500', async () => {
+    const t = (await call('POST', '/trips', { ...tripBody, adminName: 'Ed' })).body as { tripId: string; token: string; memberId: string };
+    const empty = await call('POST', `/trips/${t.tripId}/expenses`, {
+      title: 'x', amount: 100, category: 'food', spentAt: '2026-12-02T12:00:00Z', paidBy: t.memberId, splitType: 'equal', participants: [],
+    }, t.token);
+    expect(empty.status).toBe(400);
+    expect((await call('POST', '/trips', { ...tripBody, startDate: '2026-02-30', endDate: '2026-03-02' })).status).toBe(400);
+    expect((await call('PATCH', `/trips/${t.tripId}`, { startDate: '2026-02-31' }, t.token)).status).toBe(400);
+    expect((await call('POST', `/trips/${t.tripId}/stops`, { name: 'X', position: 5, arriveAt: '2026-02-30T10:00' }, t.token)).status).toBe(400);
+  });
+
+  it('renumbers stops after a same-spot insert so the next insert lands between them', async () => {
+    const t = (await call('POST', '/trips', { ...tripBody, adminName: 'Ro' })).body as { tripId: string; token: string };
+    await ok('POST', `/trips/${t.tripId}/stops`, { name: 'Mathura', position: 1.5 }, t.token);
+    await ok('POST', `/trips/${t.tripId}/stops`, { name: 'Agra', position: 1.5 }, t.token);
+    let s = (await snapshot(t.tripId, t.token)).stops;
+    expect(s.map((x) => x.name)).toEqual(['Delhi', 'Mathura', 'Agra', 'Udaipur']);
+    expect(new Set(s.map((x) => x.position)).size).toBe(4);
+    await ok('POST', `/trips/${t.tripId}/stops`, { name: 'Fatehpur Sikri', position: (s[1].position + s[2].position) / 2 }, t.token);
+    s = (await snapshot(t.tripId, t.token)).stops;
+    expect(s.map((x) => x.name)).toEqual(['Delhi', 'Mathura', 'Fatehpur Sikri', 'Agra', 'Udaipur']);
+  });
+
+  it('accepts JSON content types case-insensitively', async () => {
+    const res = await handle({ method: 'POST', path: '/trips', query: {}, headers: { 'content-type': 'Application/JSON; charset=utf-8' }, body: { ...tripBody, adminName: 'Ct' }, ip: '10.9.9.9' });
+    expect(res.status).toBe(201);
+  });
+});
