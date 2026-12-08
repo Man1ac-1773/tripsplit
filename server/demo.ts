@@ -4,7 +4,7 @@
 import { nanoid } from 'nanoid';
 import { splitEqual } from '../shared/money.js';
 import type { Category, Share, TravelMode } from '../shared/types.js';
-import { createTripStatements } from './api.js';
+import { createTripStatements } from './routes/trips.js';
 import type { Statement } from './db.js';
 
 const IST_OFFSET_MIN = 330;

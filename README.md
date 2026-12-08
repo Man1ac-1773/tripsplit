@@ -81,7 +81,11 @@ All money logic lives in `shared/money.ts`. It's deterministic, and it's shared 
 ```
 src/      React 19 SPA (Vite). No UI framework, one hand-written CSS file, charts in plain HTML and CSS.
 shared/   Types and money logic, imported by both sides.
-server/   Framework-agnostic API: handle(req) → res. Validation, auth, SQL, demo seed.
+server/   Framework-agnostic API: handle(req) → res.
+  api.ts        router, error mapping, JSON content-type check
+  core.ts       shared types, auth, row mappers, rate limiting, activity log helpers
+  routes/       trips, members, stops, expenses, payments (one module each)
+  validate.ts   input validation · db.ts schema + Neon/PGlite · geo.ts, food.ts, demo.ts
 api/      Thin Vercel Function adapter around server/api.ts.
 tests/    Vitest: unit tests for the money logic and end-to-end API tests against real Postgres (PGlite).
 ```
@@ -183,3 +187,7 @@ To use a real database, copy `.env.example` to `.env` and set `DATABASE_URL`.
 1. Import the GitHub repo into Vercel. The framework is detected as Vite.
 2. Go to **Storage → Create → Neon Postgres** and connect it to the project. This sets `DATABASE_URL`.
 3. Deploy. Tables are created on the first API request.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
